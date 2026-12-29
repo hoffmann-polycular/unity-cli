@@ -211,6 +211,8 @@ unity-cli find --component Light --json | jq -r '.[] | select(.name | test("^Sun
 - **Asset vs. hierarchy path**: `Assets/...` addresses the asset database; `/World/...` or bare names address the scene hierarchy. Don't mix them.
 - **Plain `editor play` taking the user's focus**: without a flag it follows the Game view's setting, which may be Play Focused or Play Maximized — that grabs keyboard focus or hides the user's Editor layout while they work. Use `editor play --unfocused` unless the user asks otherwise; it overrides the setting for that one entry only.
 - **Leaving an `input` session open**: until `input reset` or the end of play mode, the virtual mouse/keyboard stay `Mouse.current`/`Keyboard.current` and the Input System's focus settings stay overridden for the user too. Run `unity-cli input reset` when you are done driving a game that keeps running.
+- **Scene/refresh/test/reimport in play mode**: `scene` mutations, `editor refresh`, `reimport` and `test` are refused while Unity is in or entering play mode, because Unity's scene APIs throw there and the Editor can wedge. Run `unity-cli editor stop` first; `scene list` and `scene dirty` are read-only and remain available.
+- **Blocking constructs in `exec`**: `Thread.Sleep`, `.Wait()`, `WaitOne`, `while (true)` and `for (;;)` are refused. `exec` runs on Unity's main thread and an unbounded wait wedges the Editor and connector. Use a bounded loop that returns, and wait between commands from the shell.
 - **Editor not running**: check `unity-cli status` before a long batch operation. All commands fail immediately if the Editor isn't reachable.
 - **`exec` as a first resort**: it bypasses gating, Undo grouping, and fan-out. Exhaust the purpose-built commands and `unity-cli list` first.
 

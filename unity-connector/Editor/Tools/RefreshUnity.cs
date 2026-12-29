@@ -18,7 +18,7 @@ namespace UnityCliConnector.Tools
             [ToolParameter("Refresh mode: if_dirty (default) or force")]
             public string Mode { get; set; }
 
-            [ToolParameter("Allow refresh while the editor is in or entering play mode.")]
+            [ToolParameter("Deprecated: refresh is always refused in or entering play mode.")]
             public bool Force { get; set; }
 
             [ToolParameter("Scope: all (default) or specific path")]
@@ -38,9 +38,8 @@ namespace UnityCliConnector.Tools
 
             bool compileRequested = false;
 
-            if (!force && EditorApplication.isPlayingOrWillChangePlaymode)
-            {
-                return new ErrorResponse("Cannot refresh while Unity is in or entering play mode. Exit play mode first, or pass --force if this is intentional.");
+            if (EditorApplication.isPlayingOrWillChangePlaymode) {
+                return new ErrorResponse("Cannot refresh while Unity is in or entering play mode. Run `unity-cli editor stop` first.", ErrorKind.Usage);
             }
 
             AssetDatabase.Refresh(string.Equals(mode, "force", StringComparison.OrdinalIgnoreCase)

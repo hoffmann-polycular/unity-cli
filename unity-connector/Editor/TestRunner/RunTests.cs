@@ -9,6 +9,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditor.TestTools.TestRunner.Api;
 using UnityEngine;
@@ -57,6 +58,12 @@ namespace UnityCliConnector.TestRunner
                 testMode = TestMode.PlayMode;
             else
                 return Task.FromResult<object>(new ErrorResponse($"Unknown mode '{modeStr}'. Use EditMode or PlayMode."));
+
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                return Task.FromResult<object>(new ErrorResponse(
+                    "Cannot run tests while Unity is in or entering play mode: the test runner's scene stage throws in play mode and the CLI waits forever for a result. " +
+                    "Run `unity-cli editor stop`, wait until the Editor is back in edit mode, then retry.",
+                    ErrorKind.Usage));
 
             var filter = p.Get("filter", null);
             var dirtySceneResult = PrepareDirtyScenes(

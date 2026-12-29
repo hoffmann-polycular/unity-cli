@@ -72,6 +72,12 @@ namespace UnityCliConnector.Tools
             var cscPath = p.Get("csc");
             var dotnetPath = p.Get("dotnet");
 
+            var blocking = FindBlockingConstruct(code);
+            if (blocking != null)
+                return ErrorResponse.Usage(
+                    $"refusing to run `{blocking}`: exec runs on Unity's main thread, so a blocking call or unbounded loop wedges the Editor and the connector. " +
+                    "Use a bounded loop with an iteration cap that returns a value, and wait between commands from the shell instead (skill §3 'Never wedge it yourself').");
+
             var source = BuildSource(code, extraUsings);
             if (source.Error != null)
                 return ErrorResponse.Usage(source.Error);
@@ -333,6 +339,89 @@ namespace UnityCliConnector.Tools
         }
 
         const int CompileTimeoutMs = 30000;
+
+        // Blocking constructs that stop EditorApplication.update and therefore the
+        // heartbeat and the connector. The snippet runs on the main thread, so a
+        // timeout cannot interrupt it — refuse it before compiling instead.
+        static readonly Regex[] s_BlockingPatterns =
+        {
+            new Regex(@"\bThread\s*\.\s*Sleep\s*\(", RegexOptions.Compiled),
+            new Regex(@"\bThread\s*\.\s*Join\s*\(", RegexOptions.Compiled),
+            new Regex(@"\.\s*Wait\s*\(", RegexOptions.Compiled),
+            new Regex(@"\.\s*WaitOne\s*\(", RegexOptions.Compiled),
+            new Regex(@"\bTask\s*\.\s*Wait(All|Any)\s*\(", RegexOptions.Compiled),
+            new Regex(@"\bSpinWait\b", RegexOptions.Compiled),
+            new Regex(@"\.\s*GetAwaiter\s*\(\s*\)\s*\.\s*GetResult\s*\(", RegexOptions.Compiled),
+            new Regex(@"\.\s*Result\b", RegexOptions.Compiled),
+            new Regex(@"\bMonitor\s*\.\s*Enter\s*\(", RegexOptions.Compiled),
+            new Regex(@"\bwhile\s*\(\s*true\s*\)", RegexOptions.Compiled),
+            new Regex(@"\bfor\s*\(\s*;\s*;\s*\)", RegexOptions.Compiled),
+            new Regex(@"\bEditorUtility\s*\.\s*DisplayDialog(Complex)?\s*\(", RegexOptions.Compiled),
+            new Regex(@"\bEditorSceneManager\s*\.\s*Save(Current)?ModifiedScenesIfUserWantsTo\s*\(", RegexOptions.Compiled),
+            new Regex(@"\bEditorApplication\s*\.\s*Exit\s*\(", RegexOptions.Compiled),
+            new Regex(@"\bDebug\s*\.\s*Break\s*\(", RegexOptions.Compiled),
+        };
+
+        private static string FindBlockingConstruct(string code) {
+            var scrubbed = StripCommentsAndStrings(code);
+            foreach (var pattern in s_BlockingPatterns) {
+                var match = pattern.Match(scrubbed);
+                if (match.Success)
+                    return match.Value.Trim();
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Blanks comments, string literals and character literals so the blocking
+        /// scan never trips on one mentioned inside a message or a comment.
+        /// </summary>
+        private static string StripCommentsAndStrings(string code) {
+            var sb = new StringBuilder(code.Length);
+            var i = 0;
+            while (i < code.Length) {
+                var c = code[i];
+                var next = i + 1 < code.Length ? code[i + 1] : '\0';
+                if (c == '/' && next == '/') {
+                    while (i < code.Length && code[i] != '\n') i++;
+                    continue;
+                }
+                if (c == '/' && next == '*') {
+                    i += 2;
+                    while (i + 1 < code.Length && !(code[i] == '*' && code[i + 1] == '/')) i++;
+                    i = Math.Min(code.Length, i + 2);
+                    sb.Append(' ');
+                    continue;
+                }
+                if (c == '@' && next == '"') {
+                    i += 2;
+                    while (i < code.Length) {
+                        if (code[i] == '"') {
+                            if (i + 1 < code.Length && code[i + 1] == '"') { i += 2; continue; }
+                            i++;
+                            break;
+                        }
+                        i++;
+                    }
+                    sb.Append(' ');
+                    continue;
+                }
+                if (c == '"' || c == '\'') {
+                    var quote = c;
+                    i++;
+                    while (i < code.Length) {
+                        if (code[i] == '\\') { i += 2; continue; }
+                        if (code[i] == quote) { i++; break; }
+                        i++;
+                    }
+                    sb.Append(' ');
+                    continue;
+                }
+                sb.Append(c);
+                i++;
+            }
+            return sb.ToString();
+        }
 
         // Searching the Editor install takes seconds on the main thread, so
         // each exec would otherwise pay it twice. Only hits are cached.

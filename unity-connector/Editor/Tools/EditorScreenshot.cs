@@ -59,6 +59,8 @@ namespace UnityCliConnector.Tools
                     case "game":
                     {
                         var outputPath = ResolveOutputPath(p.Get("output_path"), "game");
+                        var assetsGuard = GuardAssetsPath(outputPath);
+                        if (assetsGuard != null) return new ErrorResponse(assetsGuard, ErrorKind.Usage);
                         EnsureDirectory(outputPath);
                         return await CaptureGameViewAsync(superSize, outputPath, sizeFlagsProvided);
                     }
@@ -72,6 +74,8 @@ namespace UnityCliConnector.Tools
                             return new ErrorResponse("SceneView camera is null.");
 
                         var outputPath = ResolveOutputPath(p.Get("output_path"), "scene");
+                        var assetsGuard = GuardAssetsPath(outputPath);
+                        if (assetsGuard != null) return new ErrorResponse(assetsGuard, ErrorKind.Usage);
                         EnsureDirectory(outputPath);
 
                         int baseW = cam.pixelWidth > 0 ? cam.pixelWidth : Mathf.CeilToInt(sceneView.position.width);
@@ -86,6 +90,8 @@ namespace UnityCliConnector.Tools
                             return ErrorResponse.FromResult(camRes);
 
                         var outputPath = ResolveOutputPath(p.Get("output_path"), camRes.Value.gameObject.name);
+                        var assetsGuard = GuardAssetsPath(outputPath);
+                        if (assetsGuard != null) return new ErrorResponse(assetsGuard, ErrorKind.Usage);
                         EnsureDirectory(outputPath);
                         return CaptureCameraOffscreen(camRes.Value, width, height, outputPath, "camera");
                     }
@@ -307,6 +313,20 @@ namespace UnityCliConnector.Tools
 
             var projectRoot = Path.GetDirectoryName(Application.dataPath);
             return Path.GetFullPath(Path.Combine(projectRoot, userPath));
+        }
+
+        // Writing a file inside Assets/ makes the Editor import it into the asset
+        // database, and a raw write into an asset Unity is tracking can pop a modal
+        // that blocks every connector request. Outputs belong outside Assets/.
+        private static string GuardAssetsPath(string outputPath) {
+            var assetsRoot = Path.GetFullPath(Application.dataPath);
+            var full = Path.GetFullPath(outputPath);
+            var withSeparator = assetsRoot.EndsWith(Path.DirectorySeparatorChar.ToString())
+                ? assetsRoot
+                : assetsRoot + Path.DirectorySeparatorChar;
+            if (full == assetsRoot || full.StartsWith(withSeparator, StringComparison.OrdinalIgnoreCase))
+                return $"Refusing to write a screenshot under Assets/ ('{outputPath}'): the Editor would import it into the asset database. Use a path outside Assets/, e.g. tmp/shot.png.";
+            return null;
         }
 
         private static string SanitizeLabel(string label)

@@ -62,7 +62,7 @@ unity-cli find Assets/Sprites/ --type Texture2D --plain | \
 - `prefab open/close` — enter prefab editing mode; all path commands rebase under the stage root
 
 **Scene management**
-- `scene list/open/save/close/reload/set-active/new/dirty` — full scene lifecycle
+- `scene list/open/save/close/reload/set-active/new/dirty` — full scene lifecycle; mutating actions are refused in or entering play mode
 
 **Asset operations**
 - `guid` / `path` — translate between asset paths and GUIDs
@@ -71,7 +71,7 @@ unity-cli find Assets/Sprites/ --type Texture2D --plain | \
 - `:Importer` path suffix — read/write any importer setting like a property
 
 **Editor control** (from the original project)
-- `editor` — play/stop/pause/refresh; play/stop wait for the transition and report an aborted entry
+- `editor` — play/stop/pause/refresh; play/stop wait for the transition and report an aborted entry; refresh is refused in play mode
 - `console` — read and filter Unity log entries
 - `exec` — run arbitrary C# inside the Editor
 - `test` — run EditMode/PlayMode tests
