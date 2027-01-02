@@ -81,6 +81,13 @@ namespace UnityCliConnector.Tools
 
 			var format = (p.Get("format") ?? "human").ToLowerInvariant();
 
+			// Allowlist the read-only actions: anything else (including future
+			// mutating actions) is refused in/entering play mode.
+			if (action != "list" && action != "dirty") {
+				var playModeGuard = GuardPlayMode(action);
+				if (playModeGuard != null) return playModeGuard;
+			}
+
 			switch (action)
 			{
 				case "list":       return DoList(format);
@@ -436,6 +443,20 @@ namespace UnityCliConnector.Tools
 		}
 
 		// ── helpers ─────────────────────────────────────────────────────────
+
+		// EditorSceneManager.OpenScene / SaveScene / NewScene throw
+		// InvalidOperationException in play mode. For scene reload the throw
+		// happened inside the command and left the Editor wedged (every later
+		// request, including editor stop, stops answering), so refuse before
+		// touching the scene API at all.
+		private static ErrorResponse GuardPlayMode(string action) {
+			if (!EditorApplication.isPlayingOrWillChangePlaymode)
+				return null;
+			return new ErrorResponse(
+				$"Cannot run 'scene {action}' while Unity is in or entering play mode: Unity refuses scene operations in play mode and the Editor can wedge. " +
+				"Run `unity-cli editor stop`, wait until `unity-cli status` shows ': ready' and the Editor is back in edit mode, then retry.",
+				ErrorKind.Usage);
+		}
 
 		/// <summary>
 		/// Resolves a scene identifier (asset path preferred, name fallback) to

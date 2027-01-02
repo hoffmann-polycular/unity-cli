@@ -38,6 +38,11 @@ namespace UnityCliConnector.Tools
 
 		public static object HandleCommand(JObject @params)
 		{
+			if (EditorApplication.isPlayingOrWillChangePlaymode)
+				return new ErrorResponse(
+					"Cannot reimport assets while Unity is in or entering play mode. Run `unity-cli editor stop` first.",
+					ErrorKind.Usage);
+
 			var p = new ToolParams(@params);
 			var args = p.GetRaw("args") as JArray;
 			var recursive = p.GetBool("recursive");

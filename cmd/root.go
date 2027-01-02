@@ -559,9 +559,10 @@ Subcommands:
                       mode. No effect if not playing.
   pause               Toggle pause. Only works during play mode.
   refresh             Refresh AssetDatabase (reimport changed assets).
-                      Blocked in play mode unless --force is set.
+                      Refused while Unity is in or entering play mode;
+                      run 'unity-cli editor stop' first.
     --compile         Recompile scripts and wait until compilation finishes.
-    --force           Allow refresh during play mode and force asset update.
+    --force           Force an asset update (does not bypass the play-mode guard).
 
 Examples:
   unity-cli editor play
@@ -812,6 +813,9 @@ Notes:
     unambiguous; name fails on ambiguity (lists matching paths).
   - open(single), new, and reload guard against silent data loss — they
     refuse when any loaded scene is dirty. Save first.
+  - Every mutating subcommand (open, close, save, reload, set-active, new)
+    is refused while Unity is in or entering play mode. Run 'editor stop'
+    first; 'list' and 'dirty' remain read-only.
   - close on the last loaded scene is refused by Unity.
   - SaveScene saves AssetDatabase entries; no extra refresh needed.
 `)
@@ -1637,6 +1641,8 @@ Options:
 EditMode tests hold the connection open and return results directly.
 PlayMode tests return immediately and poll a results file (domain reload safe).
 By default, tests are blocked when any open scene has unsaved changes.
+Tests are refused while Unity is in or entering play mode — run 'unity-cli
+editor stop' first.
 
 Requires the Unity Test Framework package (com.unity.test-framework).
 

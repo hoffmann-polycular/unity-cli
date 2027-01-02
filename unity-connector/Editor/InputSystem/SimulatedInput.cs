@@ -53,6 +53,8 @@ namespace UnityCliConnector.InputSimulation
 		const string TouchscreenName = "unity-cli Touchscreen";
 		// SessionState outlives the domain reload a mid-play recompile causes.
 		const string OriginalSettingsKey = "UnityCli.Input.OriginalSettingsId";
+		const string OriginalBackgroundKey = "UnityCli.Input.OriginalBackgroundBehavior";
+		const string OriginalEditorBehaviorKey = "UnityCli.Input.OriginalEditorInputBehavior";
 		const double UpdateTimeoutSeconds = 5;
 
 		static Mouse s_Mouse;
@@ -132,8 +134,11 @@ namespace UnityCliConnector.InputSimulation
 			copy.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
 			copy.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
 			// Keep the first original: settings swapped mid-session are not the project's.
-			if (SessionState.GetInt(OriginalSettingsKey, 0) == 0)
+			if (SessionState.GetInt(OriginalSettingsKey, 0) == 0) {
 				SessionState.SetInt(OriginalSettingsKey, current.GetInstanceID());
+				SessionState.SetInt(OriginalBackgroundKey, (int)current.backgroundBehavior);
+				SessionState.SetInt(OriginalEditorBehaviorKey, (int)current.editorInputBehaviorInPlayMode);
+			}
 			InputSystem.settings = copy;
 			EnableDevicesDisabledInBackground();
 		}
@@ -196,21 +201,34 @@ namespace UnityCliConnector.InputSimulation
 			s_TouchActive = false;
 
 			var originalId = SessionState.GetInt(OriginalSettingsKey, 0);
-			if (originalId == 0)
+			var originalBackground = SessionState.GetInt(OriginalBackgroundKey, -1);
+			var originalEditorBehavior = SessionState.GetInt(OriginalEditorBehaviorKey, -1);
+			if (originalId == 0 && originalBackground < 0 && originalEditorBehavior < 0)
 				return;
 			SessionState.EraseInt(OriginalSettingsKey);
+			SessionState.EraseInt(OriginalBackgroundKey);
+			SessionState.EraseInt(OriginalEditorBehaviorKey);
 
-			var original = EditorUtility.InstanceIDToObject(originalId) as InputSettings;
-			if (original == null)
-			{
-				Debug.LogWarning("[UnityCliConnector] Could not restore the original InputSettings after input simulation; "
-					+ "Background Behavior / Play Mode Input Behavior stay overridden until the next domain reload.");
+			var original = originalId != 0 ? EditorUtility.InstanceIDToObject(originalId) as InputSettings : null;
+			if (original != null) {
+				var overridden = InputSystem.settings;
+				InputSystem.settings = original;
+				if (overridden != original)
+					UnityEngine.Object.DestroyImmediate(overridden);
 				return;
 			}
-			var overridden = InputSystem.settings;
-			InputSystem.settings = original;
-			if (overridden != original)
-				UnityEngine.Object.DestroyImmediate(overridden);
+
+			// With Reload Domain off the original object can be gone by the time
+			// ExitingPlayMode runs. Restore the two overridden values on our
+			// in-memory copy so the override never outlives the session, without
+			// touching (or dirtying) the project's settings asset.
+			var current = InputSystem.settings;
+			if (current != null && (current.hideFlags & HideFlags.DontSave) != 0) {
+				if (originalBackground >= 0)
+					current.backgroundBehavior = (InputSettings.BackgroundBehavior)originalBackground;
+				if (originalEditorBehavior >= 0)
+					current.editorInputBehaviorInPlayMode = (InputSettings.EditorInputBehaviorInPlayMode)originalEditorBehavior;
+			}
 		}
 
 		public static Task QueueMouse(Vector2 position, MouseButton? button, bool pressed, Vector2 scroll, int frames)
